@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>레인보우 체스</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;touch-action:manipulation}
+body{background:linear-gradient(135deg,#0f172a 0%,#1e1b4b 50%,#0f172a 100%);
+  color:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  display:flex;flex-direction:column;align-items:center;user-select:none}
+#app{width:100%;max-width:480px;height:100vh;display:flex;flex-direction:column;
+  overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px}
+
+.card{background:rgba(255,255,255,.08);border-radius:16px;padding:20px;
+  border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(10px);margin:auto}
+.title{font-size:26px;font-weight:bold;
+  background:linear-gradient(90deg,#EF4444,#FB923C,#FBBF24,#34D399,#60A5FA,#818CF8,#C084FC);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;text-align:center}
+.sub{color:#94a3b8;font-size:13px;text-align:center;line-height:1.6;margin:8px 0}
+
+.btn{background:#6366F1;color:#fff;border:none;border-radius:12px;
+  padding:14px 32px;font-size:16px;font-weight:bold;cursor:pointer;
+  display:inline-block;transition:opacity .15s;min-height:48px}
+.btn:active{opacity:.7}
+.btn.red{background:#EF4444}
+.btn.gray{background:#475569}
+.btn.green{background:#059669}
+.btn.sm{padding:8px 16px;font-size:13px;border-radius:8px;min-height:36px}
+.btn:disabled{opacity:.4}
+
+.row{display:flex;align-items:center;gap:8px}
+.center{text-align:center}
+.mt8{margin-top:8px}.mt12{margin-top:12px}.mt16{margin-top:16px}.mb8{margin-bottom:8px}.mb12{margin-bottom:12px}
+
+/* Number assignment */
+.color-row{display:flex;align-items:center;justify-content:space-between;
+  padding:10px 12px;margin-bottom:6px;background:rgba(255,255,255,.05);border-radius:10px}
+.color-dot{width:30px;height:30px;border-radius:50%;flex-shrink:0}
+.color-name{font-size:14px;margin-left:10px;min-width:36px}
+.num-ctrl{display:flex;align-items:center;gap:8px}
+.num-val{font-size:22px;font-weight:bold;width:32px;text-align:center}
+.remain-box{border-radius:10px;padding:10px;text-align:center;margin-bottom:14px}
+
+/* Board */
+.board-wrap{display:flex;flex-direction:column;align-items:center}
+.board-row{display:flex}
+.cell{display:flex;align-items:center;justify-content:center;position:relative;
+  border:1px solid rgba(255,255,255,.08);transition:background .12s}
+.cell.highlight{background:rgba(34,197,94,.25)!important;border-color:rgba(34,197,94,.5)}
+.cell.selected{background:rgba(251,191,36,.3)!important;border-color:#FBBF24}
+.cell.p1zone{background:rgba(59,130,246,.1)}
+.cell.p2zone{background:rgba(239,68,68,.1)}
+
+.piece{border-radius:50%;display:flex;align-items:center;justify-content:center;
+  position:relative;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.piece .indicator{position:absolute;bottom:-3px;right:-3px;width:13px;height:13px;
+  border-radius:50%;border:2px solid #1e1b4b;font-size:7px;
+  display:flex;align-items:center;justify-content:center;font-weight:bold}
+.piece .num{font-size:14px;font-weight:bold;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+
+.zone-badge{position:absolute;top:1px;right:1px;background:#FBBF24;color:#000;
+  border-radius:3px;font-size:9px;font-weight:bold;padding:1px 3px}
+.zone-label{font-size:9px;color:rgba(255,255,255,.3)}
+
+/* Placement color picker */
+.pick-row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:10px}
+.pick-btn{width:42px;height:42px;border-radius:50%;border:3px solid transparent;
+  cursor:pointer;transition:transform .12s}
+.pick-btn.active{border-color:#fff;transform:scale(1.15);box-shadow:0 0 12px currentColor}
+
+/* Battle */
+.battle-card{background:rgba(255,255,255,.05);border-radius:12px;padding:14px;
+  margin-bottom:10px;border:1px solid rgba(255,255,255,.1)}
+.battle-piece{width:48px;height:48px;border-radius:50%;display:flex;
+  align-items:center;justify-content:center;margin:0 auto 4px}
+.battle-vs{font-size:28px}
+
+/* Score bar */
+.score-bar{display:flex;justify-content:center;gap:20px;font-size:13px;margin-bottom:8px}
+.score-p1{color:#60A5FA}.score-p2{color:#F87171}
+
+/* Info row */
+.info-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.player-tag{font-size:15px;font-weight:bold}
+.turn-tag{color:#64748b;font-size:12px;margin-left:6px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ==================== GAME ENGINE ====================
+const SIZE=7;
+const RAINBOW=['빨강','주황','노랑','초록','파랑','남색','보라'];
+const HEX={빨강:'#EF4444',주황:'#FB923C',노랑:'#FBBF24',초록:'#34D399',파랑:'#60A5FA',남색:'#818CF8',보라:'#C084FC'};
+const DARK={빨강:'#DC2626',주황:'#EA580C',노랑:'#D97706',초록:'#059669',파랑:'#2563EB',남색:'#4F46E5',보라:'#9333EA'};
+
+let state={
+  phase:'menu',board:null,assignments:{1:{},2:{}},placedColors:{1:[],2:[]},
+  currentPlayer:1,selected:null,validMoves:[],captures:{1:0,2:0},
+  zoneTurns:{},battleResults:[],winner:null,winReason:'',turnCount:0,
+  showMyNumbers:false,setupPlayer:1,placementColor:null
+};
+
+function emptyBoard(){return Array.from({length:SIZE},()=>Array(SIZE).fill(null))}
+function cloneBoard(b){return b.map(r=>r.map(c=>c?{...c}:null))}
+function initAssign(){const o={};RAINBOW.forEach(c=>o[c]=1);return o}
+
+function isZone(r,c,owner){
+  if(owner===1)return r===6&&c>=1&&c<=5;
+  return r===0&&c>=1&&c<=5;
+}
+function isOpponentZone(r,c,piecePlayer){return isZone(r,c,piecePlayer===1?2:1)}
+
+function getPieces(board,player){
+  const p=[];
+  for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++)
+    if(board[r][c]?.player===player)p.push({...board[r][c],row:r,col:c});
+  return p;
+}
+function getHighestAlive(board,player){
+  const p=getPieces(board,player);
+  return p.length?Math.max(...p.map(x=>x.number)):0;
+}
+
+function calcMoves(board,r,c){
+  const piece=board[r][c];if(!piece)return[];
+  const maxSteps=piece.number;
+  const res=[];
+  const visited=new Set();
+  const queue=[[r,c,0]];
+  visited.add(r+','+c);
+  const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+  while(queue.length>0){
+    const[cr,cc,steps]=queue.shift();
+    if(steps>=maxSteps)continue;
+    for(const[dr,dc]of dirs){
+      const nr=cr+dr,nc=cc+dc;
+      if(nr<0||nr>=SIZE||nc<0||nc>=SIZE)continue;
+      const key=nr+','+nc;
+      if(visited.has(key))continue;
+      visited.add(key);
+      if(board[nr][nc])continue;
+      res.push([nr,nc]);
+      queue.push([nr,nc,steps+1]);
+    }
+  }
+  return res;
+}
+function getAdj(r,c){
+  return[[-1,0],[1,0],[0,-1],[0,1]].map(([dr,dc])=>[r+dr,c+dc])
+    .filter(([rr,cc])=>rr>=0&&rr<SIZE&&cc>=0&&cc<SIZE);
+}
+
+function canPlayerMove(board,player){
+  for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++)
+    if(board[r][c]?.player===player&&calcMoves(board,r,c).length>0)return true;
+  return false;
+}
+
+// ==================== STATE MANAGEMENT ====================
+function setState(updates){
+  Object.assign(state,updates);
+  render();
+}
+
+function resetGame(){
+  state={phase:'menu',board:emptyBoard(),assignments:{1:initAssign(),2:initAssign()},
+    placedColors:{1:[],2:[]},currentPlayer:1,selected:null,validMoves:[],
+    captures:{1:0,2:0},zoneTurns:{},battleResults:[],winner:null,winReason:'',
+    turnCount:0,showMyNumbers:false,setupPlayer:1,placementColor:null};
+  render();
+}
+
+// ==================== GAME ACTIONS ====================
+function adjustNumber(player,color,delta){
+  const nums={...state.assignments[player]};
+  const cur=nums[color];const next=cur+delta;
+  if(next<1||next>9)return;
+  const total=Object.values(nums).reduce((a,b)=>a+b,0)+delta;
+  if(total>15)return;
+  nums[color]=next;
+  setState({assignments:{...state.assignments,[player]:nums}});
+}
+
+function confirmAssign(){
+  const p=state.setupPlayer;
+  const total=Object.values(state.assignments[p]).reduce((a,b)=>a+b,0);
+  if(total!==15)return;
+  if(p===1)setState({phase:'pass',setupPlayer:2});
+  else setState({phase:'pass_place',setupPlayer:1});
+}
+
+function placePiece(color,r,c){
+  const p=state.setupPlayer;
+  const newBoard=cloneBoard(state.board);
+  newBoard[r][c]={player:p,color,number:state.assignments[p][color]};
+  const newPlaced={...state.placedColors,[p]:[...state.placedColors[p],color]};
+  setState({board:newBoard,placedColors:newPlaced,placementColor:null});
+}
+
+function confirmPlacement(){
+  const p=state.setupPlayer;
+  if(p===1)setState({phase:'pass_place2',setupPlayer:2});
+  else{
+    const fp=Math.random()<.5?1:2;
+    setState({phase:'turnPass',currentPlayer:fp,turnCount:0});
+  }
+}
+
+function selectCell(r,c){
+  if(state.phase!=='play')return;
+  const{board,selected,validMoves,currentPlayer,captures}=state;
+  const piece=board[r][c];
+
+  // No selection yet
+  if(!selected){
+    if(piece&&piece.player===currentPlayer){
+      const moves=calcMoves(board,r,c);
+      if(moves.length>0)setState({selected:[r,c],validMoves:moves});
+    }
+    return;
+  }
+  // Deselect
+  if(selected[0]===r&&selected[1]===c){
+    setState({selected:null,validMoves:[]});return;
+  }
+  // Switch to another own piece
+  if(piece&&piece.player===currentPlayer){
+    const moves=calcMoves(board,r,c);
+    if(moves.length>0)setState({selected:[r,c],validMoves:moves});
+    return;
+  }
+  // Check valid move
+  if(!validMoves.some(([mr,mc])=>mr===r&&mc===c))return;
+
+  // Execute move
+  const newBoard=cloneBoard(board);
+  const moving={...newBoard[selected[0]][selected[1]]};
+  newBoard[selected[0]][selected[1]]=null;
+  newBoard[r][c]=moving;
+
+  // Check battles
+  const adj=getAdj(r,c);
+  const opps=adj.filter(([ar,ac])=>newBoard[ar][ac]&&newBoard[ar][ac].player!==currentPlayer)
+    .map(([ar,ac])=>({row:ar,col:ac,...newBoard[ar][ac]}));
+
+  if(opps.length>0){
+    const results=[];let attackerLost=false;const toRemove=[];
+    const oppPlayer=currentPlayer===1?2:1;
+    const highOpp=getHighestAlive(newBoard,oppPlayer);
+    const highMine=getHighestAlive(newBoard,currentPlayer);
+
+    for(const opp of opps){
+      let attWins=moving.number>opp.number;
+      let defWins=opp.number>moving.number;
+      let draw=moving.number===opp.number;
+      let special=null;
+
+      if(moving.number===1&&opp.number===highOpp){
+        attWins=true;defWins=false;draw=false;
+        special='숫자 1 특수능력! 상대 최고 숫자를 이김!';
+      }else if(opp.number===1&&moving.number===highMine){
+        attWins=false;defWins=true;draw=false;
+        special='숫자 1 특수능력! 상대 최고 숫자를 이김!';
+      }
+      results.push({attPlayer:currentPlayer,attColor:moving.color,attNum:moving.number,attLost:defWins,
+        defPlayer:oppPlayer,defColor:opp.color,defNum:opp.number,defLost:attWins,draw,special});
+      if(defWins)attackerLost=true;
+      if(attWins)toRemove.push([opp.row,opp.col]);
+    }
+
+    const newCaptures={...captures};const newZT={...state.zoneTurns};
+    for(const[or,oc]of toRemove){
+      const rem=newBoard[or][oc];
+      if(rem)delete newZT[`${rem.player}-${rem.color}`];
+      newBoard[or][oc]=null;
+      newCaptures[currentPlayer]=(newCaptures[currentPlayer]||0)+1;
+    }
+    if(attackerLost){
+      delete newZT[`${moving.player}-${moving.color}`];
+      newBoard[r][c]=null;
+      newCaptures[oppPlayer]=(newCaptures[oppPlayer]||0)+1;
+    }
+
+    let w=null,wr='';
+    if(newCaptures[1]>=4){w=1;wr='상대 말 4개를 잡았습니다!';}
+    if(newCaptures[2]>=4){w=2;wr='상대 말 4개를 잡았습니다!';}
+
+    setState({board:newBoard,captures:newCaptures,zoneTurns:newZT,
+      battleResults:results,selected:null,validMoves:[],
+      phase:'battle',winner:w,winReason:wr});
+  }else{
+    setState({board:newBoard,selected:null,validMoves:[]});
+    endTurn(newBoard);
+  }
+}
+
+function endTurn(currentBoard){
+  const{currentPlayer,zoneTurns}=state;
+  const oppPlayer=currentPlayer===1?2:1;
+  const newZT={...zoneTurns};
+
+  // Update zone turns
+  for(let r=0;r<SIZE;r++){
+    for(let c=0;c<SIZE;c++){
+      const p=currentBoard[r][c];if(!p)continue;
+      const zk=`${p.player}-${p.color}`;
+      if(isOpponentZone(r,c,p.player)){
+        if(p.player!==currentPlayer){
+          newZT[zk]=(newZT[zk]||0)+1;
+        }
+      }else{
+        if(newZT[zk])delete newZT[zk];
+      }
+    }
+  }
+
+  // Check zone win
+  let w=state.winner,wr=state.winReason;
+  for(const[key,count]of Object.entries(newZT)){
+    if(count>=4){
+      w=parseInt(key.split('-')[0]);
+      wr='상대 진영에서 4턴을 버텼습니다!';
+    }
+  }
+
+  if(w){
+    setState({zoneTurns:newZT,winner:w,winReason:wr,phase:'gameover',
+      currentPlayer:oppPlayer,turnCount:state.turnCount+1});
+  }else{
+    setState({zoneTurns:newZT,currentPlayer:oppPlayer,
+      turnCount:state.turnCount+1,showMyNumbers:false,phase:'turnPass'});
+  }
+}
+
+function battleContinue(){
+  if(state.winner){setState({phase:'gameover'});return;}
+  endTurn(state.board);
+}
+
+function skipTurn(){endTurn(state.board)}
+
+// ==================== RENDERING ====================
+function h(tag,attrs,...children){
+  const el=document.createElement(tag);
+  if(attrs)for(const[k,v]of Object.entries(attrs)){
+    if(k==='style'&&typeof v==='object'){Object.assign(el.style,v);}
+    else if(k.startsWith('on'))el.addEventListener(k.slice(2).toLowerCase(),v);
+    else if(k==='className')el.className=v;
+    else if(k==='disabled')el.disabled=v;
+    else el.setAttribute(k,v);
+  }
+  for(const child of children.flat()){
+    if(child==null||child===false)continue;
+    el.appendChild(typeof child==='string'||typeof child==='number'?document.createTextNode(String(child)):child);
+  }
+  return el;
+}
+
+function renderBoard(board,{highlights=[],selectedCell=null,onCellClick=null,
+  showNumbers=null,showZones=true,zoneTurns={}}={}){
+  // Calculate cell size based on screen width
+  const maxW=Math.min(window.innerWidth-32,448);
+  const cellSz=Math.floor(maxW/SIZE);
+  const pieceSz=Math.floor(cellSz*.68);
+
+  const wrap=h('div',{className:'board-wrap'});
+  for(let r=0;r<SIZE;r++){
+    const row=h('div',{className:'board-row'});
+    for(let c=0;c<SIZE;c++){
+      const piece=board[r][c];
+      const isHL=highlights.some(([hr,hc])=>hr===r&&hc===c);
+      const isSel=selectedCell&&selectedCell[0]===r&&selectedCell[1]===c;
+      const isP1Z=isZone(r,c,1),isP2Z=isZone(r,c,2);
+      const zKey=piece?`${piece.player}-${piece.color}`:null;
+      const zt=zKey?(zoneTurns[zKey]||0):0;
+
+      let cls='cell';
+      if(isSel)cls+=' selected';
+      else if(isHL)cls+=' highlight';
+      else if(showZones&&isP1Z)cls+=' p1zone';
+      else if(showZones&&isP2Z)cls+=' p2zone';
+
+      const bg=(r+c)%2===0?'rgba(255,255,255,.06)':'rgba(255,255,255,.02)';
+
+      const cell=h('div',{className:cls,
+        style:{width:cellSz+'px',height:cellSz+'px',background:isSel||isHL?'':bg},
+        onClick:()=>onCellClick&&onCellClick(r,c)});
+
+      if(piece){
+        const pc=h('div',{className:'piece',style:{
+          width:pieceSz+'px',height:pieceSz+'px',
+          background:`radial-gradient(circle at 35% 35%,${HEX[piece.color]},${DARK[piece.color]})`,
+          border:`3px solid ${piece.player===1?'rgba(59,130,246,.6)':'rgba(239,68,68,.6)'}`
+        }});
+        if(showNumbers===piece.player){
+          pc.appendChild(h('span',{className:'num',style:{fontSize:Math.floor(pieceSz*.4)+'px'}},String(piece.number)));
+        }
+        const ind=h('div',{className:'indicator',style:{
+          background:piece.player===1?'#3B82F6':'#EF4444'}},String(piece.player));
+        pc.appendChild(ind);
+        cell.appendChild(pc);
+      }
+
+      if(zt>0){
+        cell.appendChild(h('div',{className:'zone-badge'},`${zt}/4`));
+      }
+      if(showZones&&(isP1Z||isP2Z)&&!piece){
+        cell.appendChild(h('div',{className:'zone-label'},isP1Z?'P1':'P2'));
+      }
+      row.appendChild(cell);
+    }
+    wrap.appendChild(row);
+  }
+  return wrap;
+}
+
+function render(){
+  const app=document.getElementById('app');
+  app.innerHTML='';
+  const s=state;
+
+  // --- MENU ---
+  if(s.phase==='menu'){
+    app.appendChild(h('div',{className:'card center'},
+      h('div',{style:{fontSize:'56px',marginBottom:'12px'}},'🌈♟️'),
+      h('div',{className:'title'},'레인보우 체스'),
+      h('p',{className:'sub'},'무지개색 말을 움직여 상대의 말을 잡는 전략 게임!'),
+      h('p',{className:'sub',style:{color:'#64748b',fontSize:'12px',marginBottom:'20px'}},
+        '7개의 말에 숫자를 배분하고, 상대 말의 숫자를 추론하며 대결하세요.\n상대 말 4개를 잡거나, 상대 진영에서 4턴을 버티면 승리!'),
+      h('button',{className:'btn',onClick:()=>{
+        state.board=emptyBoard();
+        state.assignments={1:initAssign(),2:initAssign()};
+        setState({phase:'assign',setupPlayer:1});
+      }},'게임 시작')
+    ));
+    return;
+  }
+
+  // --- NUMBER ASSIGN ---
+  if(s.phase==='assign'){
+    const p=s.setupPlayer;
+    const nums=s.assignments[p];
+    const total=Object.values(nums).reduce((a,b)=>a+b,0);
+    const remaining=15-total;
+    const valid=remaining===0;
+
+    const card=h('div',{className:'card'},
+      h('h2',{className:'center',style:{fontSize:'18px',marginBottom:'4px'}},`플레이어 ${p} - 숫자 배분`),
+      h('p',{className:'sub mb12'},'각 말에 숫자를 배분하세요 (합계 15, 각 최소 1)'),
+      h('div',{className:'remain-box',style:{
+        background:valid?'rgba(34,197,94,.15)':'rgba(251,191,36,.15)',
+        border:valid?'1px solid rgba(34,197,94,.3)':'1px solid rgba(251,191,36,.3)'}},
+        h('span',null,'남은 포인트: '),
+        h('strong',{style:{fontSize:'20px',color:valid?'#34D399':'#FBBF24'}},String(remaining))
+      )
+    );
+
+    RAINBOW.forEach(color=>{
+      const row=h('div',{className:'color-row'},
+        h('div',{className:'row'},
+          h('div',{className:'color-dot',style:{background:HEX[color],border:`2px solid ${DARK[color]}`}}),
+          h('span',{className:'color-name'},color)
+        ),
+        h('div',{className:'num-ctrl'},
+          h('button',{className:'btn sm gray',disabled:nums[color]<=1,
+            onClick:()=>adjustNumber(p,color,-1)},'−'),
+          h('span',{className:'num-val',style:{color:HEX[color]}},String(nums[color])),
+          h('button',{className:'btn sm gray',disabled:remaining<=0||nums[color]>=9,
+            onClick:()=>adjustNumber(p,color,1)},'+')
+        )
+      );
+      card.appendChild(row);
+    });
+
+    card.appendChild(h('div',{className:'center mt16'},
+      h('button',{className:'btn',disabled:!valid,style:{opacity:valid?1:.4},
+        onClick:confirmAssign},'확인')
+    ));
+    app.appendChild(card);
+    return;
+  }
+
+  // --- PASS SCREENS ---
+  if(s.phase==='pass'){
+    app.appendChild(h('div',{className:'card center'},
+      h('div',{style:{fontSize:'48px',marginBottom:'12px'}},'🔄'),
+      h('h2',{style:{fontSize:'20px',marginBottom:'8px'}},'플레이어 2에게 기기를 넘겨주세요'),
+      h('p',{className:'sub mb12'},'상대방이 보지 않는지 확인 후 버튼을 누르세요'),
+      h('button',{className:'btn',onClick:()=>setState({phase:'assign',setupPlayer:2})},'준비 완료')
+    ));return;
+  }
+  if(s.phase==='pass_place'){
+    app.appendChild(h('div',{className:'card center'},
+      h('div',{style:{fontSize:'48px',marginBottom:'12px'}},'🔄'),
+      h('h2',{style:{fontSize:'20px',marginBottom:'8px'}},'플레이어 1에게 기기를 넘겨주세요'),
+      h('p',{className:'sub mb12'},'말 배치를 시작합니다'),
+      h('button',{className:'btn',onClick:()=>setState({phase:'place',setupPlayer:1})},'준비 완료')
+    ));return;
+  }
+  if(s.phase==='pass_place2'){
+    app.appendChild(h('div',{className:'card center'},
+      h('div',{style:{fontSize:'48px',marginBottom:'12px'}},'🔄'),
+      h('h2',{style:{fontSize:'20px',marginBottom:'8px'}},'플레이어 2에게 기기를 넘겨주세요'),
+      h('p',{className:'sub mb12'},'말 배치를 시작합니다'),
+      h('button',{className:'btn',onClick:()=>setState({phase:'place',setupPlayer:2})},'준비 완료')
+    ));return;
+  }
+
+  // --- PLACEMENT ---
+  if(s.phase==='place'){
+    const p=s.setupPlayer;
+    const placed=s.placedColors[p];
+    const unplaced=RAINBOW.filter(c=>!placed.includes(c));
+    const allPlaced=unplaced.length===0;
+    const rows=p===1?[5,6]:[0,1];
+    const selColor=s.placementColor;
+
+    const card=h('div',{className:'card'},
+      h('h2',{className:'center',style:{fontSize:'18px',marginBottom:'4px'}},
+        `플레이어 ${p} - 말 배치`),
+      h('p',{className:'sub mb8'},`${p===1?'아래쪽':'위쪽'} 2줄에 말을 배치하세요`)
+    );
+
+    // Color picker
+    const pickRow=h('div',{className:'pick-row'});
+    unplaced.forEach(color=>{
+      const btn=h('div',{className:'pick-btn'+(selColor===color?' active':''),
+        style:{background:HEX[color],borderColor:selColor===color?'#fff':DARK[color],
+          boxShadow:selColor===color?`0 0 12px ${HEX[color]}`:'none'},
+        onClick:()=>setState({placementColor:color})});
+      pickRow.appendChild(btn);
+    });
+    card.appendChild(pickRow);
+
+    if(selColor){
+      card.appendChild(h('p',{className:'center',style:{fontSize:'12px',color:HEX[selColor],marginBottom:'6px'}},
+        `${selColor} (숫자: ${s.assignments[p][selColor]}) 배치할 칸을 선택`));
+    }
+
+    // Highlight cells
+    const highlights=selColor?rows.flatMap(r=>
+      Array.from({length:SIZE},(_,c)=>!s.board[r][c]?[r,c]:null).filter(Boolean)):[];
+
+    card.appendChild(renderBoard(s.board,{highlights,showNumbers:p,showZones:true,
+      onCellClick:(r,c)=>{
+        if(!selColor)return;if(!rows.includes(r))return;if(s.board[r][c])return;
+        placePiece(selColor,r,c);
+      }}));
+
+    if(allPlaced){
+      card.appendChild(h('div',{className:'center mt12'},
+        h('button',{className:'btn',onClick:confirmPlacement},'배치 완료')));
+    }
+    app.appendChild(card);return;
+  }
+
+  // --- TURN PASS ---
+  if(s.phase==='turnPass'){
+    app.appendChild(h('div',{className:'card center'},
+      h('div',{style:{fontSize:'48px',marginBottom:'8px'}},s.currentPlayer===1?'🔵':'🔴'),
+      h('h2',{style:{fontSize:'20px',marginBottom:'6px'}},`플레이어 ${s.currentPlayer}의 차례`),
+      h('p',{className:'sub',style:{fontSize:'13px'}},
+        `턴 ${s.turnCount+1} | P1 잡은 수: ${s.captures[1]} | P2 잡은 수: ${s.captures[2]}`),
+      h('p',{className:'sub mb16',style:{color:'#64748b',fontSize:'12px'}},
+        '상대방이 보지 않는지 확인 후 시작하세요'),
+      h('button',{className:'btn',onClick:()=>setState({phase:'play',showMyNumbers:false})},'시작')
+    ));return;
+  }
+
+  // --- BATTLE ---
+  if(s.phase==='battle'){
+    const card=h('div',{className:'card'},
+      h('h2',{className:'center mb12',style:{fontSize:'20px'}},'⚔️ 대결 결과'));
+    s.battleResults.forEach(r=>{
+      const bc=h('div',{className:'battle-card'},
+        h('div',{className:'row',style:{justifyContent:'center',gap:'14px'}},
+          h('div',{className:'center'},
+            h('div',{className:'battle-piece',style:{
+              background:`radial-gradient(circle at 35% 35%,${HEX[r.attColor]},${DARK[r.attColor]})`,
+              border:`3px solid ${r.attPlayer===1?'#3B82F6':'#EF4444'}`,
+              opacity:r.attLost?.3:1}},
+              h('span',{style:{color:'#fff',fontWeight:'bold',fontSize:'20px'}},String(r.attNum))),
+            h('span',{style:{fontSize:'11px',color:'#94a3b8'}},`P${r.attPlayer} ${r.attColor}`)
+          ),
+          h('div',{className:'battle-vs'},'⚔️'),
+          h('div',{className:'center'},
+            h('div',{className:'battle-piece',style:{
+              background:`radial-gradient(circle at 35% 35%,${HEX[r.defColor]},${DARK[r.defColor]})`,
+              border:`3px solid ${r.defPlayer===1?'#3B82F6':'#EF4444'}`,
+              opacity:r.defLost?.3:1}},
+              h('span',{style:{color:'#fff',fontWeight:'bold',fontSize:'20px'}},String(r.defNum))),
+            h('span',{style:{fontSize:'11px',color:'#94a3b8'}},`P${r.defPlayer} ${r.defColor}`)
+          )
+        )
+      );
+      if(r.special)bc.appendChild(h('p',{className:'center',style:{color:'#FBBF24',fontSize:'11px',marginTop:'6px'}},r.special));
+      const resultText=r.draw?'무승부 - 둘 다 생존':
+        r.attLost&&r.defLost?'둘 다 제거됨':
+        r.attLost?`P${r.defPlayer} ${r.defColor} 승리!`:
+        `P${r.attPlayer} ${r.attColor} 승리!`;
+      const resultColor=r.draw?'#94a3b8':r.attLost?HEX[r.defColor]:HEX[r.attColor];
+      bc.appendChild(h('p',{className:'center mt8',style:{fontSize:'14px',color:resultColor}},resultText));
+      card.appendChild(bc);
+    });
+    card.appendChild(h('div',{className:'center mt12'},
+      h('button',{className:'btn',onClick:battleContinue},'계속')));
+    app.appendChild(card);return;
+  }
+
+  // --- GAME OVER ---
+  if(s.phase==='gameover'){
+    app.appendChild(h('div',{className:'card center'},
+      h('div',{style:{fontSize:'56px',marginBottom:'8px'}},'🏆'),
+      h('h2',{style:{fontSize:'24px',marginBottom:'6px'}},`플레이어 ${s.winner} 승리!`),
+      h('p',{className:'sub mb16'},s.winReason),
+      h('button',{className:'btn',onClick:resetGame},'다시 하기')
+    ));return;
+  }
+
+  // --- MAIN PLAY ---
+  if(s.phase==='play'){
+    const canMove=canPlayerMove(s.board,s.currentPlayer);
+    const card=h('div',{className:'card'},
+      h('div',{className:'info-row'},
+        h('div',null,
+          h('span',{className:'player-tag',style:{color:s.currentPlayer===1?'#60A5FA':'#F87171'}},
+            `${s.currentPlayer===1?'🔵':'🔴'} 플레이어 ${s.currentPlayer}`),
+          h('span',{className:'turn-tag'},`턴 ${s.turnCount+1}`)
+        ),
+        h('button',{className:'btn sm '+(s.showMyNumbers?'green':'gray'),
+          onClick:()=>setState({showMyNumbers:!s.showMyNumbers})},
+          s.showMyNumbers?'숫자 숨기기':'내 숫자')
+      ),
+      h('div',{className:'score-bar'},
+        h('span',{className:'score-p1'},`🔵P1: ${s.captures[1]}/4`),
+        h('span',{className:'score-p2'},`🔴P2: ${s.captures[2]}/4`)
+      ),
+      h('p',{className:'sub mb8',style:{fontSize:'12px'}},
+        !s.selected?'이동할 말을 선택하세요':'이동할 위치를 선택 (말 클릭: 취소)')
+    );
+
+    card.appendChild(renderBoard(s.board,{
+      highlights:s.validMoves,selectedCell:s.selected,
+      onCellClick:selectCell,showNumbers:s.showMyNumbers?s.currentPlayer:null,
+      showZones:true,zoneTurns:s.zoneTurns}));
+
+    if(!canMove){
+      card.appendChild(h('div',{className:'center mt12'},
+        h('p',{style:{color:'#F87171',fontSize:'13px',marginBottom:'8px'}},'이동 가능한 말이 없습니다!'),
+        h('button',{className:'btn red',onClick:skipTurn},'턴 넘기기')));
+    }
+    app.appendChild(card);return;
+  }
+}
+
+// Initial render
+render();
+window.addEventListener('resize',render);
+
+// Register service worker
+if('serviceWorker'in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
